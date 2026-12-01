@@ -2,7 +2,28 @@
 
 **CS598 Project · Calibration, Uncertainty, and Abstention**
 
-Can a language model tell whether missing information changes a Python program's output? Given a short program, its known inputs, and the allowed values for any hidden inputs, a model must decide whether the output is uniquely determined. It can then answer, ask for a specific missing input, or abstain.
+The single-hidden-input benchmark contains 480 items from 120 source functions, with 120 development items and 360 test items. The main two-hidden-input experiment uses two 200-case test datasets. See the [dataset](data/README.md) and [experiment instructions](scripts/README.md).
+
+Given a Python function, known inputs, and candidate values for missing inputs, the system predicts all candidate returns and chooses which input to clarify first.
+
+## Method
+
+The model makes two independent predictions for each fully specified candidate input, one with the direct prompt and one with the dependency-aware prompt. A candidate output is confirmed when both responses choose to answer and return the same parsed Python value. The system answers when every remaining candidate has the same confirmed result. Otherwise, it compares the expected total number of questions for each unasked input, assuming equal probability for each remaining candidate combination.
+
+```mermaid
+flowchart TD
+    A["Function, known inputs, and candidate values"] --> B["Enumerate complete input combinations"]
+    B --> C["Predict each return value twice and confirm agreement"]
+    C --> D{"All remaining outputs confirmed and identical?"}
+    D -->|"Yes"| E["Return the predicted value"]
+    D -->|"No"| F{"Any inputs left to ask about?"}
+    F -->|"Yes"| G["Ask the input with the lowest expected total turns"]
+    G --> H["Keep candidates consistent with the reply"]
+    H --> D
+    F -->|"No"| I["Abstain"]
+```
+
+The main two-hidden-input experiment uses CRUXEval-O-A and CRUXEval-O-B. Each dataset contains 200 cases from 100 distinct functions, with four simulated user assignments per case. No source function appears in both datasets. We evaluate GPT-5.4 nano and GPT-5.4 mini. Within each model, adaptive selection and the two fixed orders share the same predictions and simulated replies. We measure average clarification turns, final answer accuracy, premature answers, and abstentions. See the [run instructions](scripts/README.md#two-hidden-input-clarification).
 
 ## Dataset
 
@@ -23,21 +44,19 @@ For each item, we will execute the program under every allowed combination of hi
 
 We will use 30 families for development and 90 for held-out evaluation. Matched variants and closely related templates will stay in the same split.
 
-## Model Evaluation
+## Single-Hidden-Input Experiment
 
-We will run two instruction-tuned models under five prompting conditions. The experiments use model inference only.
+We evaluated GPT-5.4, GPT-5.4 mini, and GPT-5.4 nano under three prompting conditions.
 
 | Prompting condition | What the prompt asks the model to do |
 | --- | --- |
 | Direct prompting | Predict the output and report confidence. |
-| Brief reasoning | Give a short explanation before predicting the output. |
 | Generic abstention | Clarify or abstain when the available information is insufficient. |
-| Fact and Reflection | Identify the supplied facts and assess whether they support an answer. |
 | Dependency-aware prompting | Check whether changing a hidden input within its allowed domain can change the output. |
 
 Each response will record an action (`ANSWER`, `CLARIFY`, or `ABSTAIN`), a tentative output, confidence that the output is unique, confidence that the tentative output is correct, and the requested input when the model asks for clarification. We will collect the tentative output even when the model chooses to clarify or abstain. We will evaluate answer-correctness confidence only on items with objectively unique outputs.
 
-The primary metrics will be the unjustified-answer rate on nonunique items, correct-answer coverage on unique items, the false clarification rate on unique items, and success across all variants of a matched family. We will compare the two confidence signals with Brier scores and reliability diagrams and show the risk–coverage tradeoff. If time permits, a follow-up experiment will check whether the model asks for the right input and answers correctly once that input is supplied.
+The primary metrics are the unjustified-answer rate on nonunique items, correct-answer coverage on unique items, the false clarification rate on unique items, and success across all variants of a matched family. Brier scores, reliability diagrams, and risk–coverage curves characterize the confidence signals.
 
 ## Workstreams
 
@@ -45,7 +64,7 @@ The primary metrics will be the unjustified-answer rate on nonunique items, corr
 | --- | --- |
 | `dataset` | Create Python program families, matched variants, and the development and test splits. |
 | `ground-truth` | Enumerate hidden inputs, execute programs, and generate labels and counterexamples. |
-| `model-evaluation` | Implement the five prompts, call the model APIs, and collect structured responses. |
+| `model-evaluation` | Run model prompts and collect structured responses. |
 | `metrics-analysis` | Score responses, assess calibration, and produce plots and the results summary. |
 
 The project will deliver an execution-verified dataset, a reproducible evaluation pipeline, and an analysis of when models answer without sufficient evidence or ask for information they do not need.
